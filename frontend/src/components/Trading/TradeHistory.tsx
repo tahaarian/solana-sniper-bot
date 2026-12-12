@@ -28,11 +28,13 @@ export default function TradeHistory() {
   const [limit, setLimit] = useState(50);
   const [offset, setOffset] = useState(0);
 
-  const { data: trades = [], isLoading } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ['closedTrades', limit, offset],
     queryFn: () => api.getClosedTrades(limit, offset),
     refetchInterval: 10000,
   });
+
+  const trades = data?.data || [];
 
   const formatPrice = (price: number) => {
     if (price < 0.000001) return price.toExponential(2);

@@ -16,11 +16,13 @@ interface Trade {
 }
 
 export default function PnLChart() {
-  const { data: trades = [], isLoading } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ['closedTrades', 100, 0],
     queryFn: () => api.getClosedTrades(100, 0),
     refetchInterval: 15000,
   });
+
+  const trades = data?.data || [];
 
   const chartData = useMemo(() => {
     const closedTrades = trades.filter((t: Trade) => t.exitTime && t.pnl !== undefined);

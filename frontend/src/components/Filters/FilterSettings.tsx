@@ -36,10 +36,12 @@ export default function FilterSettings() {
   
   const queryClient = useQueryClient();
 
-  const { data: filters = [], isLoading } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ['filters'],
     queryFn: api.getFilters,
   });
+
+  const filters = data?.data || [];
 
   const updateMutation = useMutation({
     mutationFn: async (newFilters: FilterConfig[]) => {
