@@ -1,0 +1,103 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+.yarn/
+
+# Environment variables
+.env
+.env*.local
+.env.production
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+data/
+
+# Build output
+dist/
+build/
+.next/
+out/
+.vercel/
+.turbo/
+
+# Testing
+coverage/
+.nyc_output/
+
+# Cache
+.cache/
+.parcel-cache/
+.eslintcache
+.stylelintcache
+
+# OS
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# IDE
+.vscode/
+.idea/
+*.iml
+.project
+.classpath
+.settings/
+*.sublime-project
+*.sublime-workspace
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# Wallet keys (CRITICAL - NEVER COMMIT)
+*.key
+*.pem
+wallet.json
+keypair.json
+private-key.json
+
+# Backup files
+*.backup
+*.bak
+*.old
+
+# TypeScript
+*.tsbuildinfo
+
+# Local configuration overrides
+config.local.json
+settings.local.json
+
+# Production secrets
+secrets/
+.secrets/
+
+# Docker
+docker-compose.override.yml
+
+# MacOS
+.AppleDouble
+.LSOverride
+
+# Windows
+desktop.ini
+$RECYCLE.BIN/
+
+# Linux
+.Trash-*
+.nfs*

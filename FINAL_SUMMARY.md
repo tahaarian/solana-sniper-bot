@@ -379,7 +379,7 @@ pnpm lint             # Next.js linting
 ## 🐛 Known Issues & Limitations
 
 ### TypeScript Warnings
-- ⚠️ Missing type declarations for `better-sqlite3`, `big.js`, `winston`
+- ⚠️ Missing type declarations for `big.js`, `winston` (بعد از `pnpm install` برطرف می‌شوند)
 - ⚠️ Frontend needs `@types/node` for `process.env`
 - 💡 **Solution**: این خطاها پس از `pnpm install` برطرف می‌شوند
 

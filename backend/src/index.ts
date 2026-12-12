@@ -12,6 +12,7 @@ import logger from './utils/logger';
 import { getDexScreenerScanner } from './scanners/dexscreener';
 import { getFilterEngine } from './filters/engine';
 import { getPaperTrader } from './trader/paper';
+import { getDatabase } from './database/trades';
 import { TradingMode } from './types';
 
 // Load environment variables
@@ -358,9 +359,15 @@ const startScanner = () => {
   }, defaultConfig.scanner.interval);
 };
 
-// Start server
-server.listen(defaultConfig.server.port, defaultConfig.server.host, () => {
-  logger.info(`
+// Start server with async initialization
+(async () => {
+  try {
+    // Initialize database
+    await getDatabase();
+    logger.info('Database initialized successfully');
+
+    server.listen(defaultConfig.server.port, defaultConfig.server.host, () => {
+      logger.info(`
 ╔══════════════════════════════════════════════════════════════╗
 ║                                                              ║
 ║               🎯 SOLANA SNIPER BOT - STARTED                ║
@@ -372,11 +379,16 @@ server.listen(defaultConfig.server.port, defaultConfig.server.host, () => {
 ${defaultConfig.trading.mode === TradingMode.PAPER ? '║  💰 Paper Trading: ' + defaultConfig.paper.startingBalance + ' SOL' + ' '.repeat(32) + ' ║' : '║  ⚠️  LIVE TRADING MODE - USE WITH CAUTION' + ' '.repeat(21) + ' ║'}
 ║                                                              ║
 ╚══════════════════════════════════════════════════════════════╝
-  `);
+      `);
 
-  // Start scanner
-  startScanner();
-});
+      // Start scanner
+      startScanner();
+    });
+  } catch (error) {
+    logger.error(`Failed to initialize database: ${error}`);
+    process.exit(1);
+  }
+})();
 
 // Graceful shutdown
 process.on('SIGINT', () => {
