@@ -75,34 +75,100 @@ export class DexScreenerScanner {
 
       this.lastScanTimestamp = now;
 
-      // Fetch latest pairs from Solana
-      const response = await axios.get(`${API_URL}/dex/pairs/solana/latest`, {
-        timeout: 10000,
-      });
+      logger.info('Starting DEX Screener scan...');
 
-      if (!response.data || !response.data.pairs) {
-        logger.warn('No pairs returned from DEX Screener');
+      // Try multiple endpoints to find active Solana tokens
+      const endpoints = [
+        // Top boosted tokens (most promoted/active)
+        'https://api.dexscreener.com/token-boosts/top/v1',
+        // Search for recent Solana activity
+        `${API_URL}/dex/search?q=solana`,
+      ];
+
+      let allPairs: DexScreenerPair[] = [];
+
+      for (const endpoint of endpoints) {
+        try {
+          logger.debug(`Fetching from: ${endpoint}`);
+          
+          const response = await axios.get(endpoint, {
+            timeout: 10000,
+            headers: {
+              'User-Agent': 'SolScout/1.0',
+            },
+          });
+
+          logger.debug(`Response status: ${response.status}, data type: ${typeof response.data}`);
+
+          // Handle token-boosts endpoint (returns array of tokens)
+          if (Array.isArray(response.data)) {
+            logger.info(`Found ${response.data.length} boosted tokens`);
+            
+            // Fetch pair data for each boosted token
+            for (const item of response.data.slice(0, 10)) { // Limit to 10 to avoid rate limits
+              if (item.chainId === 'solana' && item.tokenAddress) {
+                try {
+                  const tokenData = await this.getTokenByAddress(item.tokenAddress);
+                  if (tokenData) {
+                    logger.debug(`Added token: ${tokenData.symbol} (${tokenData.address})`);
+                    // Convert single token to pairs format for compatibility
+                    const fakePair = this.tokenDataToPair(tokenData);
+                    if (fakePair) allPairs.push(fakePair);
+                  }
+                  // Small delay to avoid rate limits
+                  await new Promise(resolve => setTimeout(resolve, 200));
+                } catch (err) {
+                  logger.debug(`Failed to fetch token ${item.tokenAddress}: ${err}`);
+                }
+              }
+            }
+            continue;
+          }
+
+          // Handle search endpoint (returns pairs object)
+          if (response.data && response.data.pairs) {
+            const pairs: DexScreenerPair[] = response.data.pairs;
+            logger.info(`Found ${pairs.length} pairs from search`);
+            
+            // Filter for Solana chain
+            const solanaPairs = pairs.filter(pair => pair.chainId === 'solana');
+            logger.info(`Filtered to ${solanaPairs.length} Solana pairs`);
+            
+            allPairs.push(...solanaPairs);
+          }
+        } catch (err) {
+          logger.warn(`Endpoint ${endpoint} failed: ${err}`);
+        }
+      }
+
+      if (allPairs.length === 0) {
+        logger.warn('No pairs found from any endpoint');
         return [];
       }
 
-      const pairs: DexScreenerPair[] = response.data.pairs;
+      logger.info(`Total pairs collected: ${allPairs.length}`);
       
       // Filter for SOL pairs only (quote token is SOL)
-      const solPairs = pairs.filter(
+      const solPairs = allPairs.filter(
         (pair) =>
-          pair.quoteToken.symbol === 'SOL' ||
-          pair.quoteToken.address === 'So11111111111111111111111111111111111111112'
+          pair.quoteToken?.symbol === 'SOL' ||
+          pair.quoteToken?.address === 'So11111111111111111111111111111111111111112'
       );
+
+      logger.info(`Filtered to ${solPairs.length} SOL pairs`);
 
       const tokens = solPairs
         .map((pair) => this.convertToTokenData(pair))
         .filter((token): token is TokenData => token !== null);
 
-      logger.info(`Scanned ${tokens.length} new SOL pairs from DEX Screener`);
+      logger.info(`Successfully converted ${tokens.length} tokens`);
 
       return tokens;
     } catch (error) {
       logger.error(`DEX Screener scan error: ${error}`);
+      if (error instanceof Error) {
+        logger.error(`Error stack: ${error.stack}`);
+      }
       return [];
     }
   }
@@ -148,13 +214,75 @@ export class DexScreenerScanner {
   }
 
   /**
+   * Convert TokenData back to DexScreenerPair format (for compatibility)
+   */
+  private tokenDataToPair(token: TokenData): DexScreenerPair | null {
+    try {
+      return {
+        chainId: 'solana',
+        dexId: token.dexId || 'raydium',
+        url: `https://dexscreener.com/solana/${token.pairAddress || token.address}`,
+        pairAddress: token.pairAddress || token.address,
+        baseToken: {
+          address: token.address,
+          name: token.name,
+          symbol: token.symbol,
+        },
+        quoteToken: {
+          address: 'So11111111111111111111111111111111111111112',
+          name: 'Wrapped SOL',
+          symbol: 'SOL',
+        },
+        priceNative: token.priceNative?.toString() || '0',
+        priceUsd: token.priceUsd?.toString(),
+        liquidity: token.liquidityUsd ? {
+          usd: token.liquidityUsd,
+          base: 0,
+          quote: 0,
+        } : undefined,
+        marketCap: token.marketCapUsd,
+        pairCreatedAt: token.createdAt?.getTime(),
+        volume: {
+          h24: token.volume24h || 0,
+          h6: 0,
+          h1: token.volume1h || 0,
+          m5: token.volume5m || 0,
+        },
+        priceChange: {
+          h24: token.priceChange24h || 0,
+          h6: 0,
+          h1: token.priceChange1h || 0,
+          m5: token.priceChange5m || 0,
+        },
+        txns: token.transactions ? {
+          m5: { buys: token.transactions.buys, sells: token.transactions.sells },
+          h1: { buys: 0, sells: 0 },
+          h6: { buys: 0, sells: 0 },
+          h24: { buys: 0, sells: 0 },
+        } : undefined,
+      };
+    } catch (error) {
+      logger.error(`Error converting token to pair: ${error}`);
+      return null;
+    }
+  }
+
+  /**
    * Convert DEX Screener pair to TokenData
    */
   private convertToTokenData(pair: DexScreenerPair): TokenData | null {
     try {
-      if (!pair.priceUsd || !pair.liquidity?.usd) {
+      // Relaxed requirements - we'll take what we can get
+      if (!pair.baseToken || !pair.baseToken.address) {
+        logger.debug('Skipping pair: missing baseToken');
         return null;
       }
+
+      const priceUsd = pair.priceUsd ? parseFloat(pair.priceUsd) : 0;
+      const liquidityUsd = pair.liquidity?.usd || 0;
+
+      // Log what we found
+      logger.debug(`Converting pair: ${pair.baseToken.symbol} - Price: $${priceUsd}, Liq: $${liquidityUsd}`);
 
       const createdAt = pair.pairCreatedAt
         ? new Date(pair.pairCreatedAt)
@@ -162,14 +290,14 @@ export class DexScreenerScanner {
 
       const token: TokenData = {
         address: pair.baseToken.address,
-        symbol: pair.baseToken.symbol,
-        name: pair.baseToken.name,
+        symbol: pair.baseToken.symbol || 'UNKNOWN',
+        name: pair.baseToken.name || pair.baseToken.symbol || 'Unknown Token',
         decimals: 9, // Default for most Solana tokens
         
-        priceUsd: parseFloat(pair.priceUsd),
-        priceNative: parseFloat(pair.priceNative),
+        priceUsd,
+        priceNative: pair.priceNative ? parseFloat(pair.priceNative) : 0,
         marketCapUsd: pair.marketCap || pair.fdv || 0,
-        liquidityUsd: pair.liquidity.usd,
+        liquidityUsd,
         
         volume5m: pair.volume?.m5,
         volume1h: pair.volume?.h1,
@@ -194,6 +322,9 @@ export class DexScreenerScanner {
       return token;
     } catch (error) {
       logger.error(`Error converting pair to token data: ${error}`);
+      if (pair?.baseToken) {
+        logger.error(`Failed pair: ${pair.baseToken.symbol} (${pair.baseToken.address})`);
+      }
       return null;
     }
   }

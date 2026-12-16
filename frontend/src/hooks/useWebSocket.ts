@@ -11,8 +11,17 @@ export function useWebSocket(onMessage?: (message: WebSocketMessage) => void) {
   const [isConnected, setIsConnected] = useState(false)
   const [lastMessage, setLastMessage] = useState<WebSocketMessage | null>(null)
   const ws = useRef<WebSocket | null>(null)
+  const onMessageRef = useRef(onMessage)
+
+  // Update callback ref without triggering reconnection
+  useEffect(() => {
+    onMessageRef.current = onMessage
+  }, [onMessage])
 
   useEffect(() => {
+    // Only create connection once
+    if (ws.current) return
+
     // Create WebSocket connection
     ws.current = new WebSocket(WS_URL)
 
@@ -25,7 +34,7 @@ export function useWebSocket(onMessage?: (message: WebSocketMessage) => void) {
       try {
         const message = JSON.parse(event.data) as WebSocketMessage
         setLastMessage(message)
-        onMessage?.(message)
+        onMessageRef.current?.(message)
       } catch (error) {
         console.error('Failed to parse WebSocket message:', error)
       }
@@ -42,9 +51,12 @@ export function useWebSocket(onMessage?: (message: WebSocketMessage) => void) {
 
     // Cleanup
     return () => {
-      ws.current?.close()
+      if (ws.current) {
+        ws.current.close()
+        ws.current = null
+      }
     }
-  }, [onMessage])
+  }, [])
 
   const sendMessage = (message: any) => {
     if (ws.current?.readyState === WebSocket.OPEN) {

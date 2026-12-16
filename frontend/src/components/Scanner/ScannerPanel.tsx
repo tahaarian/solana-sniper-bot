@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useCallback } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '@/services/api'
 import { useWebSocket } from '@/hooks/useWebSocket'
@@ -16,15 +16,27 @@ export default function ScannerPanel() {
     enabled: false, // Only fetch on manual trigger
   })
 
-  // WebSocket for real-time updates
-  useWebSocket((message) => {
+  // WebSocket callback (memoized to prevent reconnections)
+  const handleWebSocketMessage = useCallback((message: any) => {
     if (message.type === 'scan_result') {
       setScanResults(message.data)
     }
-  })
+  }, [])
+
+  // WebSocket for real-time updates
+  useWebSocket(handleWebSocketMessage)
 
   const handleManualScan = () => {
     refetch()
+  }
+
+  // Auto-refresh setup
+  const handleAutoRefreshToggle = (checked: boolean) => {
+    setAutoRefresh(checked)
+    if (checked) {
+      // Trigger initial scan when enabling
+      refetch()
+    }
   }
 
   const displayResults = autoRefresh ? scanResults : manualScan?.data?.results || []
@@ -40,7 +52,7 @@ export default function ScannerPanel() {
             <input
               type="checkbox"
               checked={autoRefresh}
-              onChange={(e) => setAutoRefresh(e.target.checked)}
+              onChange={(e) => handleAutoRefreshToggle(e.target.checked)}
               className="w-4 h-4 text-primary-600 rounded focus:ring-2 focus:ring-primary-500"
             />
             <span className="text-sm text-gray-600 dark:text-gray-400">
